@@ -49,6 +49,14 @@ pipeline {
                 sh 'docker build -t $IMAGE .'
             }
         }
+        stage('Approval') {
+            options {
+                timeout(time: 5, unit: 'MINUTES')
+            }
+            steps {
+                input message: "Deploy build #${BUILD_NUMBER} to the server?", ok: 'Deploy'
+            }
+        }
         stage('Deploy') {
             steps {
                 sh '''
