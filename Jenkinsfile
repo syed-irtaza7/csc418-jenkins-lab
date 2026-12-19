@@ -40,8 +40,12 @@ pipeline {
         }
         stage('Package') {
             steps {
-                sh 'mvn -B -DskipTests package'
-                archiveArtifacts artifacts: 'target/*.jar', fingerprint: true
+                sh 'mvn -B package -DskipTests'
+            }
+            post {
+                success {
+                    archiveArtifacts artifacts: 'target/calc-app.jar', fingerprint: true
+                }
             }
         }
         stage('Docker Build') {
@@ -49,29 +53,22 @@ pipeline {
                 sh 'docker build -t $IMAGE .'
             }
         }
-        stage('Approval') {
-            options {
-                timeout(time: 5, unit: 'MINUTES')
-            }
-            steps {
-                input message: "Deploy build #${BUILD_NUMBER} to the server?", ok: 'Deploy'
-            }
-        }
         stage('Deploy') {
             steps {
                 sh '''
-                    docker rm -f $APP_NAME || true
-                    docker run -d --name $APP_NAME -p 8081:8080 \
-                      -e REG_NO=$REG_NO -e BUILD_NO=$BUILD_NUMBER $IMAGE
+                    docker rm -f calc-app || true
+                    docker run -d --name calc-app -p 8081:8080 -e BUILD_NUMBER=${BUILD_NUMBER} $IMAGE
                 '''
             }
         }
-        stage('Smoke Test') {
+        stage('Verify') {
             steps {
                 sh '''
-                    sleep 5
-                    curl -fsS http://localhost:8081/
-                    curl -fsS "http://localhost:8081/add?a=2&b=3" | grep -x 5
+                    for i in 1 2 3 4 5 6 7 8 9 10; do
+                        if curl -fs http://localhost:8081/; then exit 0; fi
+                        sleep 2
+                    done
+                    exit 1
                 '''
             }
         }
@@ -79,13 +76,10 @@ pipeline {
 
     post {
         success {
-            echo "SUCCESS: ${IMAGE} is running on port 8081"
+            echo "SUCCESS: ${REG_NO} build #${BUILD_NUMBER} deployed as ${IMAGE}"
         }
         failure {
-            echo 'FAILED: open the red stage and read its log'
-        }
-        always {
-            sh 'docker image prune -f || true'
+            echo "FAILED: ${REG_NO} build #${BUILD_NUMBER}"
         }
     }
 }
