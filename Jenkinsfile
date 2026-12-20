@@ -23,6 +23,11 @@ pipeline {
             post { success { archiveArtifacts artifacts: 'target/calc-app.jar', fingerprint: true } }
         }
         stage('Docker Build') { steps { sh 'docker build -t $IMAGE .' } }
+        stage('Approval') {
+            steps {
+                input message: 'Deploy to production?', ok: 'Deploy'
+            }
+        }
         stage('Deploy') {
             steps {
                 sh '''
@@ -46,5 +51,6 @@ pipeline {
     post {
         success { echo "SUCCESS: ${REG_NO} build #${BUILD_NUMBER} deployed as ${IMAGE}" }
         failure { echo "FAILED: ${REG_NO} build #${BUILD_NUMBER}" }
+        aborted { echo "ABORTED: ${REG_NO} build #${BUILD_NUMBER}" }
     }
 }
